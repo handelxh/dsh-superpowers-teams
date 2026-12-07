@@ -245,14 +245,10 @@ export function apply(ctx, config) {
   let progressRouteError = '';
   const modelCache = new Map();
   const MODEL_CACHE_MS = 5 * 60 * 1000;
-  const webServer = (() => {
-    try {
-      return ctx.get('webServer') ?? ctx.get('httpServer');
-    } catch {
-      return undefined;
-    }
-  })();
-  if (webServer && typeof webServer.register === 'function') {
+  // Routes go on the host webServer. On a cold start this plugin can load
+  // before that service exists, so when ctx.get() is empty we defer through
+  // ctx.inject instead of silently skipping registration forever.
+  const registerRoutes = (webServer) => {
     try {
       ctx.effect(
         () =>
@@ -478,8 +474,36 @@ export function apply(ctx, config) {
       progressRouteError = error && error.message ? error.message : String(error);
       ctx.logger?.warn?.(`superpowers-teams: status route failed: ${error}`);
     }
+  };
+
+  const immediateWebServer = (() => {
+    try {
+      return ctx.get('webServer') ?? ctx.get('httpServer');
+    } catch {
+      return undefined;
+    }
+  })();
+  if (immediateWebServer) {
+    registerRoutes(immediateWebServer);
   } else {
-    progressRouteError = 'webServer 服务不可用';
+    try {
+      ctx.effect(
+        () =>
+          ctx.inject(['webServer'], (scoped) => {
+            try {
+              registerRoutes(scoped.webServer);
+              progressRouteError = '';
+            } catch (error) {
+              progressRouteError = error && error.message ? error.message : String(error);
+              ctx.logger?.warn?.(`superpowers-teams: deferred route registration failed: ${error}`);
+            }
+          }),
+        'superpowers-teams: routes when webServer is ready',
+      );
+      progressRouteError = '等待 webServer 就绪';
+    } catch (error) {
+      progressRouteError = `webServer 注入失败: ${error && error.message ? error.message : String(error)}`;
+    }
   }
 
   // --- bundled skills -----------------------------------------------------
