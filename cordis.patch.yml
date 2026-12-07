@@ -1,0 +1,8 @@
+# dsh-superpowers-teams bundle patch.
+# Installed with `dsh plugin --profile <name> add <this package>`; the plugin
+# row mounts the host plugin, which registers the bundled skills, the
+# pipeline tools, and the captain prompt section.
+- insert:
+    - id: superpowers-teams
+      name: dsh-superpowers-teams
+      config: {}
