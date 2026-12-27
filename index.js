@@ -245,6 +245,30 @@ export function apply(ctx, config) {
   let progressRouteError = '';
   const modelCache = new Map();
   const MODEL_CACHE_MS = 5 * 60 * 1000;
+  // DSH 0.4 moved route admission into the webserver (`auth: 'required'` by
+  // default) and removed connection.requestRejection(). Older hosts still
+  // expose it; only consult it when present. DSH 0.4's webserver also no
+  // longer filters a named route by `method`, so handlers check it themselves.
+  const legacyRejection = (req) => {
+    let connection;
+    try {
+      connection = ctx.get('connection');
+    } catch {
+      connection = undefined;
+    }
+    if (connection === undefined) return 503;
+    if (typeof connection.requestRejection !== 'function') return undefined;
+    try {
+      return connection.requestRejection(req);
+    } catch {
+      return 503;
+    }
+  };
+  const methodNotAllowed = (req, res, method) => {
+    if (req.method === method) return false;
+    sendJson(res, 405, { error: 'method not allowed' });
+    return true;
+  };
   // Routes go on the host webServer. On a cold start this plugin can load
   // before that service exists, so when ctx.get() is empty we defer through
   // ctx.inject instead of silently skipping registration forever.
@@ -257,13 +281,8 @@ export function apply(ctx, config) {
             method: 'GET',
             path: '/plugins/superpowers-teams/status',
             handler: async (req, res) => {
-              let connection;
-              try {
-                connection = ctx.get('connection');
-              } catch {
-                connection = undefined;
-              }
-              const rejection = connection === undefined ? 503 : connection.requestRejection(req);
+              if (methodNotAllowed(req, res, 'GET')) return;
+              const rejection = legacyRejection(req);
               if (rejection !== undefined) {
                 sendJson(res, rejection, { error: 'unauthorized' });
                 return;
@@ -286,13 +305,8 @@ export function apply(ctx, config) {
             method: 'POST',
             path: '/plugins/superpowers-teams/roles',
             handler: async (req, res) => {
-              let connection;
-              try {
-                connection = ctx.get('connection');
-              } catch {
-                connection = undefined;
-              }
-              const rejection = connection === undefined ? 503 : connection.requestRejection(req);
+              if (methodNotAllowed(req, res, 'POST')) return;
+              const rejection = legacyRejection(req);
               if (rejection !== undefined) {
                 sendJson(res, rejection, { error: 'unauthorized' });
                 return;
@@ -387,13 +401,8 @@ export function apply(ctx, config) {
             method: 'GET',
             path: '/plugins/superpowers-teams/models',
             handler: async (req, res) => {
-              let connection;
-              try {
-                connection = ctx.get('connection');
-              } catch {
-                connection = undefined;
-              }
-              const rejection = connection === undefined ? 503 : connection.requestRejection(req);
+              if (methodNotAllowed(req, res, 'GET')) return;
+              const rejection = legacyRejection(req);
               if (rejection !== undefined) {
                 sendJson(res, rejection, { error: 'unauthorized' });
                 return;
@@ -449,13 +458,8 @@ export function apply(ctx, config) {
             method: 'POST',
             path: '/plugins/superpowers-teams/status/clear',
             handler: async (req, res) => {
-              let connection;
-              try {
-                connection = ctx.get('connection');
-              } catch {
-                connection = undefined;
-              }
-              const rejection = connection === undefined ? 503 : connection.requestRejection(req);
+              if (methodNotAllowed(req, res, 'POST')) return;
+              const rejection = legacyRejection(req);
               if (rejection !== undefined) {
                 sendJson(res, rejection, { error: 'unauthorized' });
                 return;

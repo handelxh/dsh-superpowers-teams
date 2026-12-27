@@ -1,6 +1,6 @@
 {
   "name": "dsh-superpowers-teams",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "private": false,
   "type": "module",
   "description": "Superpowers-style multi-agent teams for DeepSeek Harness: 16 bundled superpowers skills, an 11-role brainstorm→code roster with a configurable model route per role, and a gated pipeline (requirements → recon → options → design → plan → implement → integration) with a live progress panel.",

@@ -76,3 +76,47 @@ test('routes are deferred until webServer becomes available', () => {
   );
   assert.equal(routes.every((route) => route.kind === 'exact'), true);
 });
+
+// DSH 0.4 moved admission into the webserver (`required` by default) and
+// removed connection.requestRejection(); the host connection now exposes
+// admit(). The handlers must work without the legacy guard.
+test('DSH 0.4 host: routes work without connection.requestRejection', async () => {
+  const { ctx, routes, pending, server } = fakeContext();
+  apply(ctx, {
+    stateDir: '.spt-test',
+    roles: [{
+      name: 'scout',
+      label: '侦察兵',
+      phase: 'brainstorm',
+      provider: '',
+      model: '',
+      executionPrompt: 'recon',
+      enabled: true,
+    }],
+  });
+  const originalGet = ctx.get.bind(ctx);
+  ctx.get = (name) => {
+    if (name === 'connection') return { admit: () => ({ peer: {} }) };
+    return originalGet(name);
+  };
+  pending[0].callback({ webServer: server, effect: ctx.effect });
+
+  const call = async (route, method) => {
+    const req = { method, url: route.path, headers: {} };
+    const res = {
+      statusCode: 0,
+      body: '',
+      writeHead(code) { this.statusCode = code; },
+      end(body) { this.body = body || ''; },
+    };
+    await route.handler(req, res);
+    return res;
+  };
+  const status = routes.find((route) => route.path === '/plugins/superpowers-teams/status');
+  const ok = await call(status, 'GET');
+  assert.equal(ok.statusCode, 200, ok.body);
+
+  const wrongMethod = await call(status, 'POST');
+  assert.equal(wrongMethod.statusCode, 405);
+  assert.equal(JSON.parse(wrongMethod.body).error, 'method not allowed');
+});
